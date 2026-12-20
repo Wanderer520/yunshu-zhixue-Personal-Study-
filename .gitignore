@@ -1,0 +1,87 @@
+# ==========================================
+# 云枢智学 — Git 忽略规则
+# 目的：推送 GitHub 前排除隐私文件、密钥、本地配置与杂项
+# ==========================================
+
+# ---------- 密钥与敏感信息（严禁提交） ----------
+# 环境变量文件（保留 .env.example / .env.sample 作为模板）
+.env
+.env.*
+*.env
+!.env.example
+!.env.sample
+
+# 证书与私钥
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# SSH 密钥
+id_rsa*
+id_dsa*
+id_ecdsa*
+id_ed25519*
+
+# 凭据 / 令牌文件
+credentials.json
+secrets.json
+token.json
+service-account*.json
+*-service-account.json
+
+# 包管理器与发布凭据
+.npmrc
+.pypirc
+.netrc
+.htpasswd
+
+# ---------- Claude Code 本地配置与工作区 ----------
+.claude/
+
+# ---------- 操作系统 ----------
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# ---------- 编辑器 / IDE ----------
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ---------- 依赖与构建产物 ----------
+node_modules/
+dist/
+build/
+out/
+target/
+*.class
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.tox/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# 测试覆盖率
+coverage/
+.coverage
+
+# ---------- 日志 ----------
+*.log
+logs/
+
+# ---------- 临时、备份与本地覆盖 ----------
+tmp/
+*.tmp
+*.bak
+*.orig
+*.local

@@ -6,8 +6,21 @@ let interview = null;
 let routeId = 1;
 let quizSubject = 1, quizStage = 1, quizMode = 'seq', quizCount = 5;
 let intvSubject = 1;
+let intvDifficulty = 'normal';
+let intvCount = 5;
 
 function go(p) { page = p; window.scrollTo(0, 0); render(); }
+
+function alignSidebar() {
+  const sidebar = document.querySelector('.c-side-right');
+  const main = document.querySelector('.c-main');
+  if (!sidebar || !main) return;
+  sidebar.style.marginTop = '0px';
+  const first = main.querySelector('.route-h-card, .card, .list-card, .record-row, .stage-block, .continue-bar');
+  if (!first) return;
+  const offset = first.getBoundingClientRect().top - main.getBoundingClientRect().top;
+  if (offset > 0) sidebar.style.marginTop = offset + 'px';
+}
 
 function render() {
   const el = document.getElementById('app');
@@ -28,6 +41,7 @@ function render() {
     profile: () => layout(pgProfile()),
   };
   el.innerHTML = (map[page] || map.home)();
+  alignSidebar();
 }
 
 function layout(content) {
@@ -408,7 +422,7 @@ function quickPractice() {
 /* ---------- 路线列表 ---------- */
 function pgRoutes() {
   return `
-    <div class="flex-between mb-16"><h2 class="t-title">学习路线</h2></div>
+    <div class="flex-between mb-16"><div><h2 class="t-title">学习路线</h2><p class="page-sub">按学科方向选择路线，跟着阶段循序学习 B 站课程</p></div></div>
     ${DB.subjects.filter(s => s.status === 'enabled').map(subj => {
       const routes = DB.routes.filter(r => r.subjectId === subj.id && r.status === 'enabled');
       if (!routes.length) return '';
@@ -544,39 +558,82 @@ function pgPracticeSetup() {
   const stages = DB.stages.filter(s => s.subjectId === quizSubject && s.status === 'enabled');
   const qCount = DB.questions.filter(q => q.stageId === quizStage && q.status === 'enabled').length;
   return `
-    <div class="practice-wrap">
-      <h2 class="t-title mb-16">刷题练习</h2>
-      <div class="select-panel">
-        <div class="panel-label">选择学科</div>
-        <div class="select-options">
-          ${subjects.map(s => `<div class="select-opt ${quizSubject === s.id ? 'active' : ''}" onclick="quizSubject=${s.id};quizStage=${DB.stages.find(st=>st.subjectId===s.id)?.id};render()">${s.name}</div>`).join('')}
+    <div>
+      <div class="page-head"><h2 class="t-title">刷题练习</h2><p class="page-sub">选择学科与阶段开始练习，支持顺序与随机两种模式，每题即时判分看解析</p></div>
+      <div style="display:flex;gap:12px;align-items:stretch">
+        <!-- 左列 -->
+        <div style="flex:1;min-width:0">
+          <div class="select-panel">
+            <div class="panel-label">选择学科</div>
+            <div class="select-options">
+              ${subjects.map(s => `<div class="select-opt ${quizSubject === s.id ? 'active' : ''}" onclick="quizSubject=${s.id};quizStage=${DB.stages.find(st=>st.subjectId===s.id)?.id};render()">${s.name}</div>`).join('')}
+            </div>
+          </div>
+          <div class="select-panel">
+            <div class="panel-label">选择阶段</div>
+            <div class="select-options">
+              ${stages.map(s => {
+                const cnt = DB.questions.filter(q => q.stageId === s.id && q.status === 'enabled').length;
+                return `<div class="select-opt ${quizStage === s.id ? 'active' : ''}" onclick="quizStage=${s.id};render()">${s.name} <span class="t-caption">(${cnt}题)</span></div>`;
+              }).join('')}
+            </div>
+          </div>
+          <div class="select-panel">
+            <div class="panel-label">刷题模式</div>
+            <div class="select-options">
+              <div class="select-opt ${quizMode === 'seq' ? 'active' : ''}" onclick="quizMode='seq';render()">顺序练习</div>
+              <div class="select-opt ${quizMode === 'rnd' ? 'active' : ''}" onclick="quizMode='rnd';render()">随机抽题</div>
+            </div>
+          </div>
+          <div class="select-panel">
+            <div class="panel-label">单次题量</div>
+            <div class="select-options">
+              ${[5, 10, 20, 0].map(n => `<div class="select-opt ${quizCount === n ? 'active' : ''}" onclick="quizCount=${n};render()">${n === 0 ? '全部' : n + ' 题'}</div>`).join('')}
+            </div>
+          </div>
+
+          <!-- 题目预览（开始按钮上方） -->
+          <div class="card mt-12">
+            <div class="card-header">
+              <h4 class="t-subheading">本阶段题目预览</h4>
+              <span class="t-caption">共 ${qCount} 题</span>
+            </div>
+            <div style="padding:4px 0">
+              ${DB.questions.filter(q => q.stageId === quizStage && q.status === 'enabled').map((q, i) => `
+                <div style="padding:8px 16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--border-light)">
+                  <span class="t-caption" style="width:20px;flex-shrink:0">${i + 1}</span>
+                  ${tagForType(q.type)}
+                  <span class="t-body-sm truncate" style="flex:1">${q.content}</span>
+                </div>
+              `).join('') || '<div class="empty-state" style="padding:24px"><p>暂无题目</p></div>'}
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-lg btn-block mt-12" onclick="startQuiz()" ${qCount === 0 ? 'disabled' : ''}>
+            ${qCount === 0 ? '该阶段暂无题目' : `开始练习 (${qCount} 题可用)`}
+          </button>
+        </div>
+
+        <!-- 右列：各阶段正确率 -->
+        <div style="width:280px;flex-shrink:0;display:flex;flex-direction:column">
+          <div class="card" style="flex:1;display:flex;flex-direction:column">
+            <div class="card-header">
+              <h4 class="t-subheading">各阶段正确率</h4>
+            </div>
+            <div class="card-body">
+              ${DB.stages.filter(s => s.subjectId === quizSubject && s.status === 'enabled').map(s => {
+                const recs = DB.practiceRecords.filter(r => r.stageId === s.id);
+                const avg = recs.length ? Math.round(recs.reduce((a, b) => a + b.accuracy, 0) / recs.length) : 0;
+                return `
+                  <div class="hbar">
+                    <div class="hbar-head"><span>${s.name}</span><span class="t-bold">${recs.length ? avg + '%' : '暂无数据'}</span></div>
+                    <div class="hbar-track"><div class="hbar-fill" style="width:${avg}%;background:${avg >= 80 ? 'var(--success)' : avg >= 60 ? 'var(--c-primary)' : avg > 0 ? 'var(--warning)' : 'var(--bg-deep)'}"></div></div>
+                  </div>`;
+              }).join('')}
+            </div>
+          </div>
         </div>
       </div>
-      <div class="select-panel">
-        <div class="panel-label">选择阶段</div>
-        <div class="select-options">
-          ${stages.map(s => {
-            const cnt = DB.questions.filter(q => q.stageId === s.id && q.status === 'enabled').length;
-            return `<div class="select-opt ${quizStage === s.id ? 'active' : ''}" onclick="quizStage=${s.id};render()">${s.name} <span class="t-caption">(${cnt}题)</span></div>`;
-          }).join('')}
-        </div>
-      </div>
-      <div class="select-panel">
-        <div class="panel-label">刷题模式</div>
-        <div class="select-options">
-          <div class="select-opt ${quizMode === 'seq' ? 'active' : ''}" onclick="quizMode='seq';render()">顺序练习</div>
-          <div class="select-opt ${quizMode === 'rnd' ? 'active' : ''}" onclick="quizMode='rnd';render()">随机抽题</div>
-        </div>
-      </div>
-      <div class="select-panel">
-        <div class="panel-label">单次题量</div>
-        <div class="select-options">
-          ${[5, 10, 20, 0].map(n => `<div class="select-opt ${quizCount === n ? 'active' : ''}" onclick="quizCount=${n};render()">${n === 0 ? '全部' : n + ' 题'}</div>`).join('')}
-        </div>
-      </div>
-      <button class="btn btn-primary btn-lg btn-block mt-16" onclick="startQuiz()" ${qCount === 0 ? 'disabled' : ''}>
-        ${qCount === 0 ? '该阶段暂无题目' : `开始练习 (${qCount} 题可用)`}
-      </button>
     </div>`;
 }
 
@@ -841,7 +898,7 @@ function pgPracticeSummary() {
 function pgWrongBook() {
   const ws = DB.wrongQuestions;
   return `
-    <div class="flex-between mb-12"><h2 class="t-title">错题本</h2><span class="t-body-sm t-muted">共 ${ws.length} 道</span></div>
+    <div class="flex-between mb-12"><div><h2 class="t-title">错题本</h2><p class="page-sub">答错自动收录，重做答对自动移出，也可以手动移除</p></div><span class="t-body-sm t-muted">共 ${ws.length} 道</span></div>
     ${ws.length === 0 ? '<div class="empty-state"><p>暂无错题</p></div>' : ''}
     ${ws.map((w, i) => `
       <div class="list-card">
@@ -923,7 +980,7 @@ function showWrongDetail(idx) {
 /* ---------- 刷题记录 ---------- */
 function pgPracticeRecords() {
   return `
-    <div class="flex-between mb-12"><h2 class="t-title">刷题记录</h2><span class="t-body-sm t-muted">${DB.practiceRecords.length} 条</span></div>
+    <div class="flex-between mb-12"><div><h2 class="t-title">刷题记录</h2><p class="page-sub">查看历史练习成绩，可逐题回看作答与 AI 点评</p></div><span class="t-body-sm t-muted">${DB.practiceRecords.length} 条</span></div>
     ${DB.practiceRecords.map(r => `
       <div class="record-row">
         <div class="rec-time">${r.time}</div>
@@ -962,22 +1019,104 @@ function showRecord(id) {
 
 /* ---------- AI 面试 ---------- */
 function pgInterviewSetup() {
+  const pool = DB.interviewQuestions.filter(q => q.subjectId === intvSubject && q.status === 'enabled');
+  const maxCount = Math.min(pool.length, 10);
+  const estMin = Math.ceil(intvCount * 3.5);
   return `
-    <div class="interview-wrap">
-      <h2 class="t-title mb-16">AI 模拟面试</h2>
-      <div class="card mb-12">
-        <div class="card-body">
-          <p class="t-body-sm mb-16">选择目标学科，系统从面试题库抽题，AI 面试官逐题提问并追问一次。面试完成后生成包含总分、维度评分、逐题点评与改进建议的面试报告。</p>
-          <div class="form-item">
-            <label>选择学科</label>
-            <div class="select-options">
-              ${DB.subjects.filter(s => s.status === 'enabled').map(s => {
-                const cnt = DB.interviewQuestions.filter(q => q.subjectId === s.id && q.status === 'enabled').length;
-                return `<div class="select-opt ${intvSubject === s.id ? 'active' : ''}" onclick="intvSubject=${s.id};render()">${s.name} <span class="t-caption">(${cnt}题可抽)</span></div>`;
-              }).join('')}
+    <div>
+      <div class="page-head"><h2 class="t-title">AI 模拟面试</h2><p class="page-sub">模拟真实面试场景，AI 面试官逐题提问与追问，面试结束后生成能力报告</p></div>
+      <div style="display:flex;gap:12px;align-items:stretch">
+        <!-- 左列 -->
+        <div style="flex:1;min-width:0">
+          <div class="card">
+            <div class="card-body">
+              <div class="form-item">
+                <label>选择学科</label>
+                <div class="select-options">
+                  ${DB.subjects.filter(s => s.status === 'enabled').map(s => {
+                    const cnt = DB.interviewQuestions.filter(q => q.subjectId === s.id && q.status === 'enabled').length;
+                    return `<div class="select-opt ${intvSubject === s.id ? 'active' : ''}" onclick="intvSubject=${s.id};intvCount=Math.min(intvCount,${cnt});render()">${s.name} <span class="t-caption">(${cnt}题可抽)</span></div>`;
+                  }).join('')}
+                </div>
+              </div>
+              <div class="form-item">
+                <label>选择难度</label>
+                <div class="select-options">
+                  <div class="select-opt ${intvDifficulty === 'easy' ? 'active' : ''}" onclick="intvDifficulty='easy';render()">简单</div>
+                  <div class="select-opt ${intvDifficulty === 'normal' ? 'active' : ''}" onclick="intvDifficulty='normal';render()">中等</div>
+                  <div class="select-opt ${intvDifficulty === 'hard' ? 'active' : ''}" onclick="intvDifficulty='hard';render()">困难</div>
+                </div>
+              </div>
+              <div class="form-item">
+                <label>题目数量</label>
+                <div class="select-options">
+                  ${[3, 5, 8, 10].map(n => `
+                    <div class="select-opt ${intvCount === n ? 'active' : ''} ${n > maxCount ? 'disabled' : ''}"
+                         onclick="${n <= maxCount ? `intvCount=${n};render()` : ''}"
+                         style="${n > maxCount ? 'opacity:0.4;cursor:not-allowed' : ''}">${n} 题</div>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="flex items-center gap-24 mb-16" style="padding:12px 16px;background:var(--bg-hover);border-radius:var(--radius)">
+                <div><span class="t-caption">预计时长</span><div class="t-subheading">约 ${estMin} 分钟</div></div>
+                <div><span class="t-caption">题目数量</span><div class="t-subheading">${intvCount} 题（含追问）</div></div>
+                <div><span class="t-caption">难度</span><div class="t-subheading">${{easy:'简单',normal:'中等',hard:'困难'}[intvDifficulty]}</div></div>
+              </div>
+
+              <!-- 面试流程（开始按钮上方） -->
+              <div class="card mb-12" style="border:1px solid var(--border-light)">
+                <div class="card-header" style="padding:10px 14px"><h4 class="t-subheading">面试流程</h4></div>
+                <div class="card-body" style="padding:12px 14px">
+                  <div class="flex gap-8" style="align-items:flex-start">
+                    ${[
+                      ['1', '选题抽题', '从题库随机抽取'],
+                      ['2', '逐题提问', '文字或语音作答'],
+                      ['3', '智能追问', '每题追问一次'],
+                      ['4', '生成报告', '评分与改进建议'],
+                    ].map(([n, t, d], i) => `
+                      <div style="flex:1;text-align:center">
+                        <div style="width:24px;height:24px;border-radius:50%;background:var(--c-primary);color:#fff;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;margin:0 auto 6px">${n}</div>
+                        <div class="t-body-sm t-bold">${t}</div>
+                        <div class="t-caption">${d}</div>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+
+              <button class="btn btn-primary btn-lg btn-block" onclick="startInterview()">开始面试</button>
             </div>
           </div>
-          <button class="btn btn-primary btn-lg mt-8" onclick="startInterview()">开始面试</button>
+        </div>
+
+        <!-- 右列：各维度能力概览 -->
+        <div style="width:280px;flex-shrink:0;display:flex;flex-direction:column">
+          <div class="card" style="flex:1;display:flex;flex-direction:column">
+            <div class="card-header">
+              <h4 class="t-subheading">各维度能力概览</h4>
+            </div>
+            <div class="card-body">
+              ${(() => {
+                const dimScores = {};
+                DB.interviewRecords.filter(r => r.report).forEach(r => {
+                  r.report.dimensions.forEach(d => {
+                    if (!dimScores[d.name]) dimScores[d.name] = [];
+                    dimScores[d.name].push(d.score);
+                  });
+                });
+                const dims = Object.entries(dimScores).map(([name, arr]) => ({
+                  name, score: Math.round(arr.reduce((a, b) => a + b, 0) / arr.length),
+                }));
+                if (!dims.length) return '<div class="empty-state" style="padding:16px"><p>完成首次面试后展示能力概览</p></div>';
+                return dims.map(d => `
+                  <div class="hbar">
+                    <div class="hbar-head"><span>${d.name}</span><span class="t-bold">${d.score} 分</span></div>
+                    <div class="hbar-track"><div class="hbar-fill" style="width:${d.score}%;background:${d.score >= 80 ? 'var(--success)' : d.score >= 60 ? 'var(--c-primary)' : 'var(--warning)'}"></div></div>
+                  </div>
+                `).join('');
+              })()}
+            </div>
+          </div>
         </div>
       </div>
     </div>`;
@@ -987,52 +1126,161 @@ function startInterview() {
   const subj = DB.subjects.find(s => s.id === intvSubject);
   const pool = DB.interviewQuestions.filter(q => q.subjectId === intvSubject && q.status === 'enabled');
   if (!pool.length) return toast('该学科暂无可面试题目', 'warning');
-  const qs = [...pool].sort(() => Math.random() - 0.5).slice(0, subj.interviewCount);
+  const qs = [...pool].sort(() => Math.random() - 0.5).slice(0, Math.min(intvCount, pool.length));
+  const estMin = Math.ceil(qs.length * 3.5);
   interview = {
     subjectId: intvSubject, qs, idx: 0,
+    difficulty: intvDifficulty,
+    estMin,
+    timeoutMin: 5,
+    startTime: Date.now(),
     msgs: [{ role: 'ai', text: `你好，欢迎参加「${subj.name}」模拟面试，共 ${qs.length} 题，每题有一次追问。\n\n第 1 题：${qs[0].content}` }],
     ans: [],
   };
   go('interviewChat');
+  startItvTimer();
+}
+
+let _itvTimer = null;
+function startItvTimer() {
+  clearInterval(_itvTimer);
+  _itvTimer = setInterval(() => {
+    const el = document.getElementById('itv-timer');
+    if (!el || !interview?.startTime) { clearInterval(_itvTimer); return; }
+    const sec = Math.floor((Date.now() - interview.startTime) / 1000);
+    el.textContent = String(Math.floor(sec / 60)).padStart(2, '0') + ':' + String(sec % 60).padStart(2, '0');
+  }, 1000);
 }
 
 function pgInterviewChat() {
   const s = interview;
   if (!s) return '<div class="empty-state"><p>面试会话不存在</p></div>';
+  const subj = DB.subjects.find(x => x.id === s.subjectId);
+  const diffLabel = { easy: '简单难度', normal: '中等难度', hard: '困难难度' }[s.difficulty] || '中等难度';
+  const elapsed = s.startTime ? Math.floor((Date.now() - s.startTime) / 1000) : 0;
+  const emm = String(Math.floor(elapsed / 60)).padStart(2, '0');
+  const ess = String(elapsed % 60).padStart(2, '0');
+  const answeredCount = s.ans.filter(a => a?.question).length;
+
   return `
-    <div class="interview-wrap">
-      <div class="chat-box">
-        <div class="chat-header">
-          <div class="c-avatar">AI</div>
-          <div class="chat-title">
-            <h4>AI 面试官</h4>
-            <p>第 ${s.idx + 1} / ${s.qs.length} 题</p>
+    <div class="itv-wrap">
+      <!-- 顶部概要 -->
+      <div class="itv-topbar">
+        <div class="itv-back" onclick="quitInterview()">←</div>
+        <div class="itv-title-area">
+          <div class="itv-title-row">
+            <h3>${subj?.name || ''} · ${diffLabel}</h3>
+            <span class="tag tag-success">在线</span>
           </div>
-          <button class="btn btn-outline btn-sm" onclick="quitInterview()">退出面试</button>
+          <div class="itv-subtitle">AI 模拟面试 · 支持文字与语音作答 · 根据回答实时追问并逐题评分</div>
         </div>
-        <div class="chat-messages" id="chat-msgs">
-          ${s.msgs.map(m => `
-            <div class="chat-msg ${m.role === 'ai' ? 'is-ai' : 'is-user'}">
-              <div class="msg-avatar">${m.role === 'ai' ? 'AI' : '我'}</div>
-              <div class="msg-bubble">${m.text.replace(/\n/g, '<br>')}</div>
-            </div>`).join('')}
+        <div class="itv-stats">
+          <div class="itv-stat"><div class="is-label">当前进度</div><div class="is-val">${s.idx + 1}/${s.qs.length}</div></div>
+          <div class="itv-stat"><div class="is-label">面试用时</div><div class="is-val" id="itv-timer">${emm}:${ess}</div></div>
+          <div class="itv-stat"><div class="is-label">每题超时</div><div class="is-val">${s.timeoutMin}:00</div></div>
         </div>
-        <div class="chat-input-bar">
-          <button class="voice-btn" onclick="toggleVoice(this)" title="语音输入">话</button>
-          <textarea id="chat-input" placeholder="输入你的回答..." rows="1"></textarea>
-          <button class="btn btn-primary" onclick="sendAns()">发送</button>
+        <div class="itv-actions">
+          <button class="btn btn-outline btn-sm" onclick="toast('语音播报（原型模拟）','info')">播报</button>
+          <button class="btn btn-sm" style="color:var(--danger);border-color:var(--danger-border)" onclick="quitInterview()">结束面试</button>
+        </div>
+      </div>
+
+      <!-- 主体：左对话 + 右题目概要 -->
+      <div class="itv-body">
+        <div class="itv-chat-col">
+          <div class="itv-chat-box">
+            <div class="itv-chat-header">
+              <div class="c-avatar">AI</div>
+              <div class="itv-ch-info">
+                <h4>AI 面试官</h4>
+                <p>逐题提问 · 智能追问 · 即时点评</p>
+              </div>
+              <div class="itv-kbd">Enter 发送 · Shift + Enter 换行</div>
+            </div>
+            <div class="itv-chat-msgs" id="chat-msgs">
+              ${s.msgs.map(m => `
+                <div class="chat-msg ${m.role === 'ai' ? 'is-ai' : 'is-user'}">
+                  <div class="msg-avatar">${m.role === 'ai' ? 'AI' : '我'}</div>
+                  <div>
+                    <div class="msg-bubble">${m.text.replace(/\n/g, '<br>')}</div>
+                    <div class="t-caption mt-4" style="font-size:11px">${m.role === 'ai' ? new Date().toLocaleTimeString('zh-CN', {hour:'2-digit',minute:'2-digit'}) : ''}</div>
+                  </div>
+                </div>`).join('')}
+            </div>
+            <div class="itv-input-area">
+              <div class="itv-input-hint">输入你的回答，Enter 发送，Shift+Enter 换行</div>
+              <textarea id="chat-input" rows="2" placeholder="输入你的回答..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendAns()}"></textarea>
+              <div class="itv-input-bottom">
+                <span class="t-caption">Enter 发送 · Shift+Enter 换行</span>
+                <div class="flex gap-8">
+                  <button class="btn btn-outline" onclick="toggleVoice(this)" title="语音输入" id="voice-btn">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="8" y1="21" x2="16" y2="21"/></svg>
+                  </button>
+                  <button class="btn btn-primary" onclick="sendAns()">发送 →</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="itv-sidebar">
+          <div class="itv-side-card">
+            <div class="isc-head">
+              <h4>面试题目概要</h4>
+            </div>
+            <div class="itv-score-box">
+              <div class="isb-val">—</div>
+              <div class="isb-label">当前平均分（满分 10）</div>
+            </div>
+            <div class="itv-progress-row">
+              <span class="ipr-label">已完成</span>
+              <span class="ipr-val">${answeredCount}/${s.qs.length}</span>
+            </div>
+            <div class="itv-q-list">
+              ${s.qs.map((q, i) => `
+                <div class="itv-q-item ${i === s.idx ? 'active' : ''}" onclick="jumpIntvQ(${i})">
+                  <div class="iq-num">${i + 1}</div>
+                  <div class="iq-info">
+                    <div class="iq-title">第 ${i + 1} 题 · ${q.dimension || '综合'}</div>
+                  </div>
+                  <div class="iq-status ${s.ans[i]?.question ? 'done' : ''}">${s.ans[i]?.question ? '已答' : '未答'}</div>
+                </div>
+              `).join('')}
+            </div>
+            <div class="itv-side-footer">
+              <span>已用时间 ${emm}:${ess}</span>
+              <span>每题限时 ${s.timeoutMin}:00</span>
+            </div>
+          </div>
         </div>
       </div>
     </div>`;
 }
 
+function jumpIntvQ(i) {
+  // 面试为顺序流程，仅视觉高亮当前题
+  if (interview) interview.idx = i;
+  render();
+}
+
 function toggleVoice(btn) {
-  if (btn.classList.contains('recording')) { btn.classList.remove('recording'); return; }
-  btn.classList.add('recording'); toast('语音识别中（原型模拟）', 'info');
+  if (btn.classList.contains('recording')) {
+    btn.classList.remove('recording');
+    btn.style.color = ''; btn.style.borderColor = '';
+    return;
+  }
+  btn.classList.add('recording');
+  btn.style.color = 'var(--danger)';
+  btn.style.borderColor = 'var(--danger-border)';
+  toast('语音识别中...（原型模拟）', 'info');
   setTimeout(() => {
     btn.classList.remove('recording');
+    btn.style.color = ''; btn.style.borderColor = '';
     const ta = document.getElementById('chat-input');
-    if (ta) { ta.value = '（语音输入模拟）我认为这个问题的关键在于...'; toast('语音已转文字', 'success'); }
+    if (ta) {
+      ta.value = '（语音输入模拟）我认为这个问题的关键在于...';
+      toast('语音已转文字，请确认后发送', 'success');
+    }
   }, 2000);
 }
 
@@ -1075,6 +1323,7 @@ function scrollChat() {
 }
 
 function quitInterview() {
+  clearInterval(_itvTimer);
   if (interview) {
     DB.interviewRecords.unshift({
       id: Date.now(), subjectId: interview.subjectId,
@@ -1088,6 +1337,7 @@ function quitInterview() {
 }
 
 function genReport() {
+  clearInterval(_itvTimer);
   const s = interview;
   const subj = DB.subjects.find(x => x.id === s.subjectId);
   const dims = {};
@@ -1184,7 +1434,7 @@ function pgInterviewReport() {
 /* ---------- 面试记录 ---------- */
 function pgInterviewRecords() {
   return `
-    <div class="flex-between mb-12"><h2 class="t-title">面试记录</h2><span class="t-body-sm t-muted">${DB.interviewRecords.length} 条</span></div>
+    <div class="flex-between mb-12"><div><h2 class="t-title">面试记录</h2><p class="page-sub">查看历史面试成绩与报告，追踪能力提升轨迹</p></div><span class="t-body-sm t-muted">${DB.interviewRecords.length} 条</span></div>
     ${DB.interviewRecords.map(r => `
       <div class="record-row">
         <div class="rec-time">${r.time}</div>
@@ -1210,7 +1460,7 @@ function viewReport(id) {
 function pgLearningRecords() {
   const uid = DB.currentUser.id;
   return `
-    <h2 class="t-title mb-12">学习记录</h2>
+    <div class="page-head"><h2 class="t-title">学习记录</h2><p class="page-sub">按路线和阶段查看学习进度，掌握每门课程的完成情况</p></div>
     ${DB.routes.filter(r => r.status === 'enabled').map(route => {
       const prog = routeProgress(route.id);
       return `
@@ -1248,7 +1498,7 @@ function pgProfile() {
   const u = DB.currentUser;
   return `
     <div class="profile-wrap">
-      <h2 class="t-title mb-16">个人信息</h2>
+      <div class="page-head"><h2 class="t-title">个人信息</h2><p class="page-sub">管理你的昵称、头像与账号安全</p></div>
       <div class="profile-card">
         <div class="profile-head">
           <div class="c-avatar xl">${u.nickname[0]}</div>
