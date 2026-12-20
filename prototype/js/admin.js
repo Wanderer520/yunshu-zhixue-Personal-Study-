@@ -64,7 +64,7 @@ function layout(content, title) {
 function pgLogin() {
   return `
     <div class="auth-wrap">
-      <div class="auth-left" style="background:var(--b-primary)">
+      <div class="auth-left" style="background:#152238">
         <div class="auth-brand">
           <h1>云枢智学</h1>
           <p>管理后台 · 内容管理、学员管理与数据看板，运营尽在掌握。</p>

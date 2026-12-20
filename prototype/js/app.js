@@ -675,9 +675,7 @@ function pgPracticeSession() {
             : resultUI(q, s.res[s.idx])}
           <div class="q-nav-bottom">
             <button class="btn btn-outline" onclick="prevQ()" ${s.idx === 0 ? 'disabled' : ''}>← 上一题</button>
-            ${answered
-              ? `<button class="btn btn-primary" onclick="${s.idx < s.qs.length - 1 ? 'nextQ()' : "finishPractice()"}">${s.idx < s.qs.length - 1 ? '下一题 →' : '查看结果'}</button>`
-              : `<button class="btn btn-primary" disabled>下一题 →</button>`}
+            <button class="btn btn-primary" onclick="${s.idx < s.qs.length - 1 ? 'nextQ()' : 'finishPractice()'}">${s.idx < s.qs.length - 1 ? '下一题 →' : '查看结果'}</button>
             <div class="spacer"></div>
             <span class="t-caption">${s.idx + 1} / ${s.qs.length}</span>
           </div>
